@@ -21,7 +21,7 @@ internal sealed class AgendaApplicationContext : ApplicationContext
         _store = store;
         _settings = settings;
         _demo = demo;
-        _schedule = new(settings.DismissedOn);
+        _schedule = new(settings.DismissedOn, settings.StartTime);
         var menu = new ContextMenuStrip();
         menu.Items.Add("Show this week", null, async (_, _) => await ShowAsync());
         menu.Items.Add("Options", null, (_, _) => Configure());
@@ -30,7 +30,7 @@ internal sealed class AgendaApplicationContext : ApplicationContext
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
         _tray = new NotifyIcon
         {
-            Icon = SystemIcons.Application, Text = demo ? "Weekly Outlook Agenda (demo)" : "Weekly Outlook Agenda",
+            Icon = AppIcon.Load(SystemInformation.SmallIconSize), Text = demo ? "Weekly Outlook Agenda (demo)" : "Weekly Outlook Agenda",
             ContextMenuStrip = menu, Visible = true
         };
         _tray.DoubleClick += async (_, _) => await ShowAsync();
@@ -49,15 +49,8 @@ internal sealed class AgendaApplicationContext : ApplicationContext
             if (_demo)
                 await ShowAsync();
         }
-        switch (_schedule.Tick(DateTime.Now))
-        {
-            case ScheduleAction.Show:
-                await ShowAsync();
-                break;
-            case ScheduleAction.Hide:
-                Hide();
-                break;
-        }
+        if (_schedule.Tick(DateTime.Now) == ScheduleAction.Show)
+            await ShowAsync();
     }
 
     private async Task ShowAsync()
@@ -100,10 +93,13 @@ internal sealed class AgendaApplicationContext : ApplicationContext
         _configuring = true;
         try
         {
-            using var dialog = new SetupWindow(StartupRegistration.IsEnabled());
+            using var dialog = new SetupWindow(StartupRegistration.IsEnabled(), _settings.StartTime);
             if (dialog.ShowDialog() != DialogResult.OK)
                 return;
             StartupRegistration.SetEnabled(dialog.StartWithWindows);
+            _settings = _settings with { StartTime = dialog.StartTime };
+            _schedule.StartTime = dialog.StartTime;
+            _store.Save(_settings);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
         {
@@ -132,8 +128,9 @@ internal sealed class AgendaApplicationContext : ApplicationContext
             }
             else
             {
-                appointments = await new ClassicOutlookAgendaSource()
-                    .GetAppointmentsAsync(week, cancellation.Token);
+                appointments = AppointmentFilter.Upcoming(
+                    await new ClassicOutlookAgendaSource().GetAppointmentsAsync(week, cancellation.Token),
+                    DateTimeOffset.Now);
             }
             if (!cancellation.IsCancellationRequested && _window.Visible)
                 _window.ShowAppointments(appointments, DateTime.Now);

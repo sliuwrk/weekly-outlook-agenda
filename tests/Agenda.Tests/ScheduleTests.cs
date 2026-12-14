@@ -5,27 +5,38 @@ namespace Agenda.Tests;
 public sealed class ScheduleTests
 {
     [Fact]
-    public void ShowsAtEightOnlyOnceAndHidesAtEightThirty()
+    public void ShowsAtStartTimeOnceAndNeverAutoHides()
     {
         var schedule = new AgendaSchedule();
         Assert.Equal(ScheduleAction.None, schedule.Tick(new(2026, 12, 14, 7, 59, 59)));
         Assert.False(schedule.IsVisible);
         Assert.Equal(ScheduleAction.Show, schedule.Tick(new(2026, 12, 14, 8, 0, 0)));
         Assert.True(schedule.IsVisible);
-        Assert.Equal(ScheduleAction.None, schedule.Tick(new(2026, 12, 14, 8, 29, 59)));
-        Assert.Equal(ScheduleAction.Hide, schedule.Tick(new(2026, 12, 14, 8, 30, 0)));
-        Assert.False(schedule.IsVisible);
-        Assert.Equal(ScheduleAction.None, schedule.Tick(new(2026, 12, 14, 9, 0, 0)));
+        Assert.Equal(ScheduleAction.None, schedule.Tick(new(2026, 12, 14, 8, 30, 0)));
+        Assert.Equal(ScheduleAction.None, schedule.Tick(new(2026, 12, 14, 17, 0, 0)));
+        Assert.True(schedule.IsVisible);
+    }
+
+    [Fact]
+    public void ConfiguredStartTimeControlsWhenItAppears()
+    {
+        var schedule = new AgendaSchedule(startTime: new TimeOnly(9, 15));
+        Assert.Equal(ScheduleAction.None, schedule.Tick(new(2026, 12, 14, 8, 30, 0)));
+        Assert.Equal(ScheduleAction.None, schedule.Tick(new(2026, 12, 14, 9, 14, 59)));
+        Assert.Equal(ScheduleAction.Show, schedule.Tick(new(2026, 12, 14, 9, 15, 0)));
+        schedule.StartTime = new TimeOnly(6, 0);
+        schedule.Dismiss(new(2026, 12, 14, 9, 20, 0));
+        Assert.Equal(ScheduleAction.Show, schedule.Tick(new(2026, 12, 15, 6, 0, 0)));
     }
 
     [Theory]
     [InlineData(14)]
     [InlineData(19)]
     [InlineData(20)]
-    public void LaunchOrResumeWithinWindowShowsEvenOnWeekends(int day)
+    public void LaunchAfterStartTimeShowsEvenOnWeekends(int day)
     {
         var schedule = new AgendaSchedule();
-        Assert.Equal(ScheduleAction.Show, schedule.Tick(new(2026, 12, day, 8, 15, 0)));
+        Assert.Equal(ScheduleAction.Show, schedule.Tick(new(2026, 12, day, 13, 15, 0)));
     }
 
     [Fact]
@@ -43,26 +54,7 @@ public sealed class ScheduleTests
     }
 
     [Fact]
-    public void ManualReopeningAfterDismissalStillHidesAtEightThirty()
-    {
-        var schedule = new AgendaSchedule(new(2026, 12, 14));
-        schedule.ShowManually(new(2026, 12, 14, 8, 20, 0));
-        Assert.True(schedule.IsVisible);
-        Assert.Equal(ScheduleAction.Hide, schedule.Tick(new(2026, 12, 14, 8, 30, 0)));
-    }
-
-    [Fact]
-    public void ResumeAfterTheWindowHidesWithoutReopening()
-    {
-        var schedule = new AgendaSchedule();
-        schedule.Tick(new(2026, 12, 14, 8, 5, 0));
-        Assert.Equal(ScheduleAction.Hide, schedule.Tick(new(2026, 12, 14, 9, 0, 0)));
-        Assert.Equal(ScheduleAction.None, schedule.Tick(new(2026, 12, 14, 9, 0, 1)));
-        Assert.Equal(ScheduleAction.None, new AgendaSchedule().Tick(new(2026, 12, 14, 8, 30, 0)));
-    }
-
-    [Fact]
-    public void OnDemandViewingOutsideWindowStaysOpenUntilDismissed()
+    public void OnDemandViewingStaysOpenUntilDismissedAndDoesNotRepeat()
     {
         var schedule = new AgendaSchedule();
         schedule.ShowManually(new(2026, 12, 14, 10, 0, 0));
@@ -73,11 +65,18 @@ public sealed class ScheduleTests
     }
 
     [Fact]
-    public void ManualWindowOpenedBeforeEightJoinsTheMorningSchedule()
+    public void ManualViewBeforeStartTimeStillShowsAtStartTime()
     {
         var schedule = new AgendaSchedule();
         schedule.ShowManually(new(2026, 12, 14, 7, 50, 0));
-        Assert.Equal(ScheduleAction.None, schedule.Tick(new(2026, 12, 14, 8, 0, 0)));
-        Assert.Equal(ScheduleAction.Hide, schedule.Tick(new(2026, 12, 14, 8, 30, 0)));
+        Assert.Equal(ScheduleAction.Show, schedule.Tick(new(2026, 12, 14, 8, 0, 0)));
+    }
+
+    [Fact]
+    public void StillOpenFromYesterdayIsRefreshedAtTodaysStartTime()
+    {
+        var schedule = new AgendaSchedule();
+        schedule.Tick(new(2026, 12, 14, 8, 0, 0));
+        Assert.Equal(ScheduleAction.Show, schedule.Tick(new(2026, 12, 15, 8, 0, 0)));
     }
 }

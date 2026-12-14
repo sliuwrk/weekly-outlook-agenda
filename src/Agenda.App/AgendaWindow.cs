@@ -54,7 +54,7 @@ public sealed class AgendaWindow : Form
         BackColor = Color.White;
         ClientSize = new Size(380, 520);
         StartPosition = FormStartPosition.Manual;
-        Icon = SystemIcons.Application;
+        Icon = AppIcon.Load(SystemInformation.IconSize);
 
         var header = new GradientPanel { Dock = DockStyle.Top, Height = 58 };
         header.MouseDown += (_, e) => BeginDrag(e);
@@ -200,7 +200,7 @@ public sealed class AgendaWindow : Form
         _list.SetEntries(entries);
         FitHeight();
         _status.ForeColor = Color.FromArgb(70, 72, 90);
-        _status.Text = (appointments.Count == 0 ? "No appointments this week." : $"{appointments.Count} appointments.") +
+        _status.Text = (appointments.Count == 0 ? "No upcoming appointments this week." : $"{appointments.Count} upcoming.") +
             $" Updated {refreshedAt:T}";
     }
 

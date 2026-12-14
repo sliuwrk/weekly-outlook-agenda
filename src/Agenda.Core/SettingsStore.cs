@@ -5,6 +5,7 @@ namespace Agenda.Core;
 public sealed record AppSettings
 {
     public DateOnly? DismissedOn { get; init; }
+    public TimeOnly StartTime { get; init; } = AgendaSchedule.DefaultStartTime;
 }
 
 public sealed class SettingsStore(string directory)

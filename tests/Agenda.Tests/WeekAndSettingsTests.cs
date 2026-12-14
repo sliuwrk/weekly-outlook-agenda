@@ -27,6 +27,17 @@ public sealed class WeekAndSettingsTests
     }
 
     [Fact]
+    public void OnlyAppointmentsThatHaveNotEndedAreKept()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 12, 0, 0, TimeSpan.Zero);
+        Appointment At(string id, int startHour, int endHour) =>
+            new(id, "c", id, now.AddHours(startHour - 12), now.AddHours(endHour - 12), false, "");
+        var kept = AppointmentFilter.Upcoming(
+            [At("past", 8, 9), At("ended", 10, 12), At("ongoing", 11, 13), At("later", 15, 16)], now);
+        Assert.Equal(["ongoing", "later"], kept.Select(a => a.Id));
+    }
+
+    [Fact]
     public void DismissalIsPersistedAndCorruptSettingsAreNotSilentlyReset()
     {
         var directory = Path.Combine(Path.GetTempPath(), "AgendaTests-" + Guid.NewGuid());
@@ -35,10 +46,12 @@ public sealed class WeekAndSettingsTests
         try
         {
             var store = new SettingsStore(directory);
-            var settings = new AppSettings { DismissedOn = new(2026, 12, 14) };
+            var settings = new AppSettings { DismissedOn = new(2026, 12, 14), StartTime = new(9, 30) };
             store.Save(settings);
             Assert.Equal(settings, new SettingsStore(directory).Load());
             Assert.False(File.Exists(path + ".tmp"));
+            File.WriteAllText(path, """{"DismissedOn":"2026-12-14"}""");
+            Assert.Equal(new TimeOnly(8, 0), store.Load().StartTime);
             File.WriteAllText(path, """{"DismissedOn":"not a date"}""");
             Assert.Throws<JsonException>(() => store.Load());
         }
