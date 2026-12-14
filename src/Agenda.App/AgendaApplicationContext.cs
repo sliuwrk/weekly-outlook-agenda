@@ -63,9 +63,7 @@ internal sealed class AgendaApplicationContext : ApplicationContext
     private async Task ShowAsync()
     {
         _schedule.ShowManually(DateTime.Now);
-        if (_window.WindowState == FormWindowState.Minimized)
-            _window.WindowState = FormWindowState.Normal;
-        _window.Show();
+        _window.Reveal();
         await RefreshAsync();
     }
 

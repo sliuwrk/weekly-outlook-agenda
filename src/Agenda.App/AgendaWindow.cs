@@ -1,19 +1,42 @@
 using System.ComponentModel;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using Agenda.Core;
 
 namespace Agenda.App;
 
 public sealed class AgendaWindow : Form
 {
-    private readonly Label _week = new() { Dock = DockStyle.Fill, AutoSize = true };
-    private readonly Label _status = new() { Name = "Status", Dock = DockStyle.Fill, Padding = new Padding(4, 10, 4, 0) };
-    private readonly DataGridView _grid = new()
+    private const int WmNcLButtonDown = 0xA1;
+    private const int HtCaption = 2;
+    private const int CsDropShadow = 0x20000;
+    private static readonly Color[] DayColors =
+    [
+        Color.FromArgb(124, 77, 255),  // Sunday
+        Color.FromArgb(244, 81, 108),  // Monday
+        Color.FromArgb(255, 145, 0),   // Tuesday
+        Color.FromArgb(0, 168, 120),   // Wednesday
+        Color.FromArgb(0, 145, 234),   // Thursday
+        Color.FromArgb(214, 51, 160),  // Friday
+        Color.FromArgb(70, 90, 220)    // Saturday
+    ];
+
+    private readonly Label _week = new()
     {
-        Name = "Appointments", Dock = DockStyle.Fill, ReadOnly = true, AutoGenerateColumns = false,
-        AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
-        RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-        MultiSelect = false, BackgroundColor = Color.White, BorderStyle = BorderStyle.None,
-        AccessibleName = "This week's appointments"
+        AutoSize = false, Location = new Point(14, 32), Size = new Size(260, 18),
+        ForeColor = Color.White, BackColor = Color.Transparent,
+        Font = new Font("Segoe UI", 8.5f)
+    };
+    private readonly Label _status = new()
+    {
+        Name = "Status", Dock = DockStyle.Bottom, Height = 26, Padding = new Padding(12, 0, 8, 0),
+        TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 8.5f),
+        BackColor = Color.FromArgb(244, 245, 250), ForeColor = Color.FromArgb(70, 72, 90),
+        AutoEllipsis = true
+    };
+    private readonly AgendaList _list = new()
+    {
+        Name = "Appointments", Dock = DockStyle.Fill, AccessibleName = "This week's appointments"
     };
     public event EventHandler? RefreshRequested;
     public event EventHandler? OptionsRequested;
@@ -24,46 +47,38 @@ public sealed class AgendaWindow : Form
     public AgendaWindow()
     {
         Text = "Weekly Outlook Agenda";
-        Font = new Font("Segoe UI", 10);
-        BackColor = Color.FromArgb(246, 248, 252);
-        ClientSize = new Size(1060, 620);
-        MinimumSize = new Size(820, 440);
-        StartPosition = FormStartPosition.CenterScreen;
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        TopMost = true;
+        Font = new Font("Segoe UI", 9.5f);
+        BackColor = Color.White;
+        ClientSize = new Size(380, 520);
+        StartPosition = FormStartPosition.Manual;
         Icon = SystemIcons.Application;
 
-        var layout = new TableLayoutPanel
+        var header = new GradientPanel { Dock = DockStyle.Top, Height = 58 };
+        header.MouseDown += (_, e) => BeginDrag(e);
+        var title = new Label
         {
-            Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 1, RowCount = 5
+            Text = "This week", AutoSize = true, Location = new Point(12, 6), BackColor = Color.Transparent,
+            ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 13f)
         };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
-        layout.Controls.Add(new Label
+        title.MouseDown += (_, e) => BeginDrag(e);
+        _week.MouseDown += (_, e) => BeginDrag(e);
+        header.Controls.Add(title);
+        header.Controls.Add(_week);
+        AddHeaderButton(header, "\u2715", "Dismiss for today (Esc)", 34, () => DismissRequested?.Invoke(this, EventArgs.Empty));
+        AddHeaderButton(header, "\u2699", "Options", 68, () => OptionsRequested?.Invoke(this, EventArgs.Empty));
+        AddHeaderButton(header, "\u21BB", "Refresh", 102, () => RefreshRequested?.Invoke(this, EventArgs.Empty));
+
+        Controls.Add(_list);
+        Controls.Add(_status);
+        Controls.Add(header);
+        Paint += (_, e) =>
         {
-            Text = "Your week at a glance", Font = new Font("Segoe UI", 22, FontStyle.Bold),
-            ForeColor = Color.FromArgb(30, 58, 96), Dock = DockStyle.Fill
-        }, 0, 0);
-        layout.Controls.Add(_week, 0, 1);
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill };
-        AddButton(buttons, "&Refresh", () => RefreshRequested?.Invoke(this, EventArgs.Empty));
-        AddButton(buttons, "&Options", () => OptionsRequested?.Invoke(this, EventArgs.Empty));
-        AddButton(buttons, "&Dismiss for today", () => DismissRequested?.Invoke(this, EventArgs.Empty));
-        layout.Controls.Add(buttons, 0, 2);
-        AddColumn("Date", 130);
-        AddColumn("Time", 180);
-        _grid.Columns.Add(new DataGridViewTextBoxColumn
-        {
-            HeaderText = "Appointment", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 200
-        });
-        AddColumn("Location", 165);
-        AddColumn("Calendar", 125);
-        _grid.RowTemplate.Height = 36;
-        _grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(242, 246, 252);
-        layout.Controls.Add(_grid, 0, 3);
-        layout.Controls.Add(_status, 0, 4);
-        Controls.Add(layout);
+            using var pen = new Pen(Color.FromArgb(200, 202, 220));
+            e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        };
         FormClosing += (_, e) =>
         {
             if (!IsExiting && e.CloseReason == CloseReason.UserClosing)
@@ -83,58 +98,158 @@ public sealed class AgendaWindow : Form
         };
     }
 
-    private static void AddButton(Control panel, string text, Action action)
+    protected override CreateParams CreateParams
     {
-        var button = new Button { Text = text, AutoSize = true, Height = 34, Padding = new Padding(6, 0, 6, 0) };
-        button.Click += (_, _) => action();
-        panel.Controls.Add(button);
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ClassStyle |= CsDropShadow;
+            return cp;
+        }
     }
 
-    private void AddColumn(string name, int width) =>
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = name, Width = width });
+    protected override bool ShowWithoutActivation => false;
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        var rounded = 2; // DWMWCP_ROUND; ignored on systems without Windows 11 corner support.
+        _ = DwmSetWindowAttribute(Handle, 33, ref rounded, sizeof(int));
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (Visible)
+        {
+            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Location = new Point(area.Right - Width - 16, area.Bottom - Height - 16);
+        }
+    }
+
+    public void Reveal()
+    {
+        if (WindowState == FormWindowState.Minimized)
+            WindowState = FormWindowState.Normal;
+        Show();
+        TopMost = true;
+        BringToFront();
+        Activate();
+    }
+
+    private void BeginDrag(MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left)
+            return;
+        ReleaseCapture();
+        SendMessage(Handle, WmNcLButtonDown, HtCaption, 0);
+    }
+
+    private static void AddHeaderButton(Control header, string glyph, string tip, int rightOffset, Action action)
+    {
+        var label = new Label
+        {
+            Text = glyph, Size = new Size(30, 30), TextAlign = ContentAlignment.MiddleCenter,
+            ForeColor = Color.White, BackColor = Color.Transparent, Cursor = Cursors.Hand,
+            Font = new Font("Segoe UI Symbol", 12f), AccessibleName = tip, AccessibleRole = AccessibleRole.PushButton,
+            Location = new Point(380 - rightOffset - 8, 6)
+        };
+        label.MouseEnter += (_, _) => label.BackColor = Color.FromArgb(70, 255, 255, 255);
+        label.MouseLeave += (_, _) => label.BackColor = Color.Transparent;
+        label.Click += (_, _) => action();
+        new ToolTip().SetToolTip(label, tip);
+        header.Controls.Add(label);
+    }
 
     public void BeginRefresh(WeekRange week, bool demo)
     {
-        _week.Text = $"{week.Start:MMM d} - {week.End.AddDays(-1):MMM d, yyyy}  |  " +
-            $"{TimeZoneInfo.Local.DisplayName}" + (demo ? "  |  DEMO DATA" : "");
-        _grid.Rows.Clear();
-        _status.ForeColor = SystemColors.ControlText;
+        _week.Text = $"{week.Start:MMM d} - {week.End.AddDays(-1):MMM d, yyyy}" + (demo ? "  \u2022  DEMO" : "");
+        _list.SetEntries([]);
+        _status.ForeColor = Color.FromArgb(70, 72, 90);
         _status.Text = "Refreshing Outlook appointments...";
     }
 
     public void ShowAppointments(IReadOnlyList<Appointment> appointments, DateTime refreshedAt)
     {
-        _grid.Rows.Clear();
-        foreach (var item in appointments)
+        var entries = new List<AgendaEntry>();
+        var today = DateTime.Today;
+        foreach (var day in appointments.GroupBy(a => a.Start.ToLocalTime().Date).OrderBy(g => g.Key))
         {
-            var start = item.Start.ToLocalTime();
-            var end = item.End.ToLocalTime();
-            var date = start.ToString("ddd, MMM d");
-            string time;
-            if (item.IsAllDay)
+            var accent = DayColors[(int)day.Key.DayOfWeek];
+            var label = day.Key == today ? "Today" : day.Key == today.AddDays(1) ? "Tomorrow" : $"{day.Key:dddd}";
+            entries.Add(new AgendaEntry(true, $"{label}  \u00B7  {day.Key:MMM d}", day.Count().ToString(), "", accent));
+            foreach (var item in day)
             {
-                time = "All day";
-                var lastDay = end.AddTicks(-1).Date;
-                if (lastDay > start.Date)
-                    date += $" - {lastDay:MMM d}";
+                var start = item.Start.ToLocalTime();
+                var end = item.End.ToLocalTime();
+                string time;
+                if (item.IsAllDay)
+                {
+                    time = "All day";
+                    var lastDay = end.AddTicks(-1).Date;
+                    if (lastDay > start.Date)
+                        time += $" until {lastDay:MMM d}";
+                }
+                else
+                {
+                    time = start.Date == end.Date ? $"{start:t} - {end:t}" : $"{start:t} - {end:MMM d}, {end:t}";
+                }
+                entries.Add(new AgendaEntry(false, item.Subject, time, item.Location, accent));
             }
-            else
-            {
-                time = start.Date == end.Date ? $"{start:t} - {end:t}" : $"{start:t} - {end:MMM d}, {end:t}";
-            }
-            _grid.Rows.Add(date, time, item.Subject, item.Location, item.Calendar);
         }
-        _status.ForeColor = SystemColors.ControlText;
+        _list.SetEntries(entries);
+        FitHeight();
+        _status.ForeColor = Color.FromArgb(70, 72, 90);
         _status.Text = (appointments.Count == 0 ? "No appointments this week." : $"{appointments.Count} appointments.") +
-            $" Refreshed at {refreshedAt:T}.\nDaily display: 8:00-8:30 AM. Closing or Escape dismisses for today.";
+            $" Updated {refreshedAt:T}";
+    }
+
+    private void FitHeight()
+    {
+        const int chrome = 58 + 26;
+        var target = Math.Clamp(chrome + _list.ContentHeight, 170, 520);
+        if (target == Height)
+            return;
+        var bottom = Bottom;
+        Height = target;
+        if (Visible)
+            Top = bottom - Height;
     }
 
     public void ShowError(string message)
     {
-        _grid.Rows.Clear();
+        _list.SetEntries([]);
+        FitHeight();
         _status.ForeColor = Color.Firebrick;
         _status.Text = message;
     }
 
-    public void ClearAppointments() => _grid.Rows.Clear();
+    public void ClearAppointments() => _list.SetEntries([]);
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private sealed class GradientPanel : Panel
+    {
+        public GradientPanel() => DoubleBuffered = true;
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            using var brush = new LinearGradientBrush(ClientRectangle, Color.FromArgb(94, 53, 230),
+                Color.FromArgb(236, 64, 140), LinearGradientMode.Horizontal);
+            var blend = new ColorBlend
+            {
+                Colors = [Color.FromArgb(94, 53, 230), Color.FromArgb(214, 51, 160), Color.FromArgb(255, 126, 60)],
+                Positions = [0f, 0.55f, 1f]
+            };
+            brush.InterpolationColors = blend;
+            e.Graphics.FillRectangle(brush, ClientRectangle);
+        }
+    }
 }
