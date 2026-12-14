@@ -36,7 +36,7 @@ internal static class Program
             return;
         }
 
-        using var context = new AgendaApplicationContext(store, settings, directory, demo);
+        using var context = new AgendaApplicationContext(store, settings, demo);
         Application.Run(context);
     }
 }

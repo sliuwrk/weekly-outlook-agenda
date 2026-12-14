@@ -35,11 +35,11 @@ public sealed class WeekAndSettingsTests
         try
         {
             var store = new SettingsStore(directory);
-            var settings = new AppSettings { ClientId = Guid.NewGuid().ToString(), DismissedOn = new(2026, 12, 14) };
+            var settings = new AppSettings { DismissedOn = new(2026, 12, 14) };
             store.Save(settings);
             Assert.Equal(settings, new SettingsStore(directory).Load());
             Assert.False(File.Exists(path + ".tmp"));
-            File.WriteAllText(path, """{"ClientId":null}""");
+            File.WriteAllText(path, """{"DismissedOn":"not a date"}""");
             Assert.Throws<JsonException>(() => store.Load());
         }
         finally

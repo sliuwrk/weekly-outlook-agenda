@@ -16,8 +16,7 @@ public sealed class AgendaWindow : Form
         AccessibleName = "This week's appointments"
     };
     public event EventHandler? RefreshRequested;
-    public event EventHandler? SignInRequested;
-    public event EventHandler? SetupRequested;
+    public event EventHandler? OptionsRequested;
     public event EventHandler? DismissRequested;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool IsExiting { get; set; }
@@ -49,8 +48,7 @@ public sealed class AgendaWindow : Form
         layout.Controls.Add(_week, 0, 1);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill };
         AddButton(buttons, "&Refresh", () => RefreshRequested?.Invoke(this, EventArgs.Empty));
-        AddButton(buttons, "&Sign in / switch account", () => SignInRequested?.Invoke(this, EventArgs.Empty));
-        AddButton(buttons, "Se&tup", () => SetupRequested?.Invoke(this, EventArgs.Empty));
+        AddButton(buttons, "&Options", () => OptionsRequested?.Invoke(this, EventArgs.Empty));
         AddButton(buttons, "&Dismiss for today", () => DismissRequested?.Invoke(this, EventArgs.Empty));
         layout.Controls.Add(buttons, 0, 2);
         AddColumn("Date", 130);
