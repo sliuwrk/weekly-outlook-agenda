@@ -200,8 +200,9 @@ public sealed class AgendaWindow : Form
         _list.SetEntries(entries);
         FitHeight();
         _status.ForeColor = Color.FromArgb(70, 72, 90);
+        var updated = refreshedAt.Date == DateTime.Today ? refreshedAt.ToString("t") : refreshedAt.ToString("ddd t");
         _status.Text = (appointments.Count == 0 ? "No upcoming appointments this week." : $"{appointments.Count} upcoming.") +
-            $" Updated {refreshedAt:T}";
+            $" Updated {updated}";
     }
 
     private void FitHeight()
@@ -223,8 +224,6 @@ public sealed class AgendaWindow : Form
         _status.ForeColor = Color.Firebrick;
         _status.Text = message;
     }
-
-    public void ClearAppointments() => _list.SetEntries([]);
 
     [DllImport("user32.dll")]
     private static extern bool ReleaseCapture();

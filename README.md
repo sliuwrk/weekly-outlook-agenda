@@ -3,11 +3,11 @@
 A small Windows 11 tray app for Outlook, built with .NET 10 and Windows Forms.
 
 - Shows the **upcoming** appointments (not yet ended) of the current **Monday-Sunday** week, every day from a configurable start time (default **8:00 AM**, set in Options), in the Windows local time zone.
-- Refreshes from the classic Outlook profile every time the agenda opens; **Refresh** fetches again on demand.
+- Refreshes from the classic Outlook profile when the agenda pops up at the start time; use **Refresh** to fetch again on demand. Outlook is not kept running between refreshes.
 - Lists appointments from calendar folders in the Outlook profile, including recurring occurrences, all-day and multi-day events. Cancelled meetings are excluded.
-- The compact, always-on-top window stays open until you use **Dismiss for today**, **Escape**, or the window's **X**; it never hides on a timer. Dismissal lasts until the next day's start time and survives restarting the app.
+- The compact, always-on-top window stays open until you use **Dismiss for today**, **Escape**, or the window's **X**; it never hides on a timer. Dismissal lasts until the next day's start time and survives restarting the app. Dismissing keeps the list.
 - Keeps running in the system tray when hidden. Right-click the tray icon to reopen, configure the start time and startup, or exit.
-- Can open on demand at any time from the tray icon.
+- Opening from the tray (**Show this week** or double-click) shows the list from the last refresh without reading Outlook again; the status line shows when it was updated. Only the very first open, before any refresh, reads Outlook.
 - Clears stale appointments while refreshing and reports Outlook/profile errors instead of showing an incomplete or deceptively empty list.
 
 The app must be running and Windows must be awake and signed in. Launching or resuming after the start time shows the agenda right away unless you already dismissed it today. It does not wake your computer or operate before Windows sign-in. The timer checks the local clock every second.

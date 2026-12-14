@@ -15,6 +15,7 @@ internal sealed class AgendaApplicationContext : ApplicationContext
     private CancellationTokenSource? _refresh;
     private bool _initialized;
     private bool _configuring;
+    private bool _refreshedOnce;
 
     public AgendaApplicationContext(SettingsStore store, AppSettings settings, bool demo)
     {
@@ -23,7 +24,7 @@ internal sealed class AgendaApplicationContext : ApplicationContext
         _demo = demo;
         _schedule = new(settings.DismissedOn, settings.StartTime);
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Show this week", null, async (_, _) => await ShowAsync());
+        menu.Items.Add("Show this week", null, async (_, _) => await ShowLastListAsync());
         menu.Items.Add("Options", null, (_, _) => Configure());
         menu.Items.Add("Dismiss for today", null, (_, _) => Dismiss());
         menu.Items.Add(new ToolStripSeparator());
@@ -33,7 +34,7 @@ internal sealed class AgendaApplicationContext : ApplicationContext
             Icon = AppIcon.Load(SystemInformation.SmallIconSize), Text = demo ? "Weekly Outlook Agenda (demo)" : "Weekly Outlook Agenda",
             ContextMenuStrip = menu, Visible = true
         };
-        _tray.DoubleClick += async (_, _) => await ShowAsync();
+        _tray.DoubleClick += async (_, _) => await ShowLastListAsync();
         _window.RefreshRequested += async (_, _) => await RefreshAsync();
         _window.OptionsRequested += (_, _) => Configure();
         _window.DismissRequested += (_, _) => Dismiss();
@@ -53,6 +54,7 @@ internal sealed class AgendaApplicationContext : ApplicationContext
             await ShowAsync();
     }
 
+    // The scheduled popup always reads Outlook again.
     private async Task ShowAsync()
     {
         _schedule.ShowManually(DateTime.Now);
@@ -60,17 +62,19 @@ internal sealed class AgendaApplicationContext : ApplicationContext
         await RefreshAsync();
     }
 
-    private void Hide()
+    // Opening from the tray shows the last refreshed list; only the first open reads Outlook.
+    private async Task ShowLastListAsync()
     {
-        _refresh?.Cancel();
-        _window.Hide();
-        _window.ClearAppointments();
+        _schedule.ShowManually(DateTime.Now);
+        _window.Reveal();
+        if (!_refreshedOnce)
+            await RefreshAsync();
     }
 
     private void Dismiss()
     {
         _schedule.Dismiss(DateTime.Now);
-        Hide();
+        _window.Hide();
         _settings = _settings with { DismissedOn = _schedule.DismissedOn };
         if (_demo)
             return;
@@ -117,6 +121,7 @@ internal sealed class AgendaApplicationContext : ApplicationContext
         _refresh?.Cancel();
         using var cancellation = new CancellationTokenSource();
         _refresh = cancellation;
+        _refreshedOnce = true;
         var week = WeekRange.Current(DateTimeOffset.Now, TimeZoneInfo.Local);
         _window.BeginRefresh(week, _demo);
         try
@@ -132,16 +137,17 @@ internal sealed class AgendaApplicationContext : ApplicationContext
                     await new ClassicOutlookAgendaSource().GetAppointmentsAsync(week, cancellation.Token),
                     DateTimeOffset.Now);
             }
-            if (!cancellation.IsCancellationRequested && _window.Visible)
+            // A refresh that finishes after dismissal still updates the hidden list for the tray.
+            if (!cancellation.IsCancellationRequested)
                 _window.ShowAppointments(appointments, DateTime.Now);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            // Hiding, exiting, or a newer refresh invalidates this result.
+            // Exiting or a newer refresh invalidates this result.
         }
         catch (Exception ex) when (ex is OutlookAgendaException or OperationCanceledException)
         {
-            if (!cancellation.IsCancellationRequested && _window.Visible)
+            if (!cancellation.IsCancellationRequested)
             {
                 var message = ex switch
                 {

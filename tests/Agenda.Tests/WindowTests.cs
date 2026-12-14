@@ -31,6 +31,9 @@ public sealed class WindowTests
         Assert.Equal("Could not refresh", status.Text);
         window.ShowAppointments([], DateTime.Now);
         Assert.Contains("No upcoming appointments this week.", status.Text);
+        var yesterday = DateTime.Now.AddDays(-1);
+        window.ShowAppointments([], yesterday);
+        Assert.EndsWith($"Updated {yesterday:ddd t}", status.Text);
     });
 
     [Fact]
