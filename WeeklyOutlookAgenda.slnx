@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Agenda.App/Agenda.App.csproj" />
+    <Project Path="src/Agenda.Core/Agenda.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Agenda.Tests/Agenda.Tests.csproj" />
+  </Folder>
+</Solution>
